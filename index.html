@@ -297,6 +297,13 @@ main{padding:8px 0 120px}
 .pg button{min-height:44px;padding:0 4px;background:var(--chip);border:1px solid transparent;color:var(--soft);display:grid;place-items:center;border-radius:8px}
 .pg button small{font-size:11px;line-height:1.2;color:var(--soft);font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pg button[aria-pressed=true]{background:light-dark(#FFF1EC,#2A1D19);border-color:var(--tom);color:var(--tomd)}
+.modal{position:fixed;inset:0;z-index:20;background:rgba(16,24,40,.45);display:grid;place-items:end center;padding:16px}
+@media(min-width:600px){.modal{place-items:center}}
+.sheet{background:var(--card);border-radius:16px;padding:24px;width:min(100%,420px);display:grid;gap:8px;box-shadow:0 8px 32px rgba(16,24,40,.2);margin-bottom:env(safe-area-inset-bottom)}
+.sheet .mi{width:44px;height:44px;border-radius:50%;background:light-dark(#FDECE7,#2A1D19);color:var(--tomd);display:grid;place-items:center}
+.sheet h3{font-size:20px;margin-top:8px}.sheet p{margin:0 0 8px;color:var(--soft)}
+.mb{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mb .dz{background:light-dark(#D92D20,#F04438);color:#fff}
 </style>
 </head>
 <body>
@@ -417,7 +424,7 @@ function renderDetail(){
     <h2>${esc(r.nom)}</h2>
     <div class="pills">${r.prep+r.cuisson?`<span title="Préparation ${r.prep} min, cuisson ${r.cuisson} min">${LI(ICO.clock,16)}${dur(r.prep+r.cuisson)}</span>`:""}${r.nutrition.kcal?`<span>${LI(ICO.flame,16)}${r.nutrition.kcal} kcal</span>`:""}<span class="por"><button data-a="pm" aria-label="Moins de personnes">−</button>${LI(ICO.user,16)}<b>${p}</b><button data-a="pp" aria-label="Plus de personnes">+</button></span></div>
     ${r.prep||r.cuisson?`<p class="hint">${r.prep?`Préparation ${r.prep} min`:""}${r.prep&&r.cuisson?" · ":""}${r.cuisson?`Cuisson ${r.cuisson} min`:""}</p>`:""}
-    <div class="acts"><button class="pri" data-a="plan" aria-expanded="${!!S.planOpen}">${LI(ICO.cal,18)} Ajouter au menu</button><button class="ghost" data-a="edit">${LI(ICO.edit,18)} Modifier</button><button class="danger${S.delArm?" armed":""}" data-a="del" aria-label="Supprimer la recette">${S.delArm?"Confirmer la suppression":LI(ICO.trash,18)}</button></div>
+    <div class="acts"><button class="pri" data-a="plan" aria-expanded="${!!S.planOpen}">${LI(ICO.cal,18)} Ajouter au menu</button><button class="ghost" data-a="edit">${LI(ICO.edit,18)} Modifier</button><button class="danger" data-a="delask" aria-label="Supprimer la recette">${LI(ICO.trash,18)}</button></div>
     ${planInfo(r)}
     ${S.planOpen?planPanel(r):""}
     <div class="seg" role="tablist"><button role="tab" data-seg="ing" aria-selected="${seg==="ing"}">Ingrédients</button><button role="tab" data-seg="etp" aria-selected="${seg==="etp"}">Étapes <small>${r.etapes.length}</small></button></div>
@@ -426,7 +433,9 @@ function renderDetail(){
     <div class="nut">${NUT.map(([kk,l])=>`<div><b>${r.nutrition[kk]||"–"}</b><span>${esc(l.replace(" (g)",""))}${kk!=="kcal"?" (g)":""}</span></div>`).join("")}</div>
     <p class="hint">Valeurs estimées.</p>`:`<ol class="steps">${r.etapes.map(s=>`<li><span>${esc(s)}</span></li>`).join("")}</ol>`}
     ${r.notes?`<h3 class="sub">Notes</h3><p style="margin:0;white-space:pre-wrap">${esc(r.notes)}</p>`:""}
-  </div></div>`;
+  </div></div>
+  ${S.delArm?`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt"><div class="sheet"><span class="mi">${LI(ICO.trash,22)}</span><h3 id="mt">Supprimer cette recette ?</h3><p>« ${esc(r.nom)} » sera supprimée définitivement${Object.values(S.menu.slots||{}).some(v=>v&&v.id===r.id)?", et retirée de ton menu":""}. Tu ne pourras pas la récupérer.</p><div class="mb"><button class="ghost" data-a="delno">Annuler</button><button class="dz" data-a="del">Supprimer</button></div></div></div>`:""}`;
+  if(S.delArm)document.querySelector(".modal [data-a=delno]")?.focus();
 }
 function renderEdit(){
   const d=S.draft;
@@ -679,8 +688,11 @@ app.addEventListener("click",async e=>{
   else if(a==="edit"&&r){S.draft=JSON.parse(JSON.stringify(r));S.view="edit";render();scrollTo(0,0)}
   else if(a==="pm"&&r){S.por=Math.max(1,(S.por||r.portions)-1);render()}
   else if(a==="pp"&&r){S.por=(S.por||r.portions)+1;render()}
+  else if(a==="delask"&&r){S.delArm=true;S.planOpen=false;render()}
+  else if(a==="delno"){S.delArm=false;render()}
   else if(a==="del"&&r){
     if(!S.delArm){S.delArm=true;render();return}
+    const used=Object.entries(S.menu.slots||{}).filter(([k,v])=>v&&v.id===r.id);if(used.length){used.forEach(([k])=>delete S.menu.slots[k]);saveMenu()}
     try{await db.collection("recettes").doc(r.id).delete();S.view="list";S.delArm=false;S.id=null;render()}catch(_){st.textContent="Suppression impossible"}
   }
 });
@@ -693,6 +705,8 @@ app.addEventListener("change",e=>{
   if(d.ex!==undefined){S.crs.extra[+d.ex].done=t.checked;saveCrs();render();return}
 });
 app.addEventListener("input",e=>{if(e.target.id==="q"){S.q=e.target.value;const p=e.target.selectionStart;renderList();const i=document.getElementById("q");i.focus();i.setSelectionRange(p,p)}});
+app.addEventListener("click",e=>{if(e.target.classList&&e.target.classList.contains("modal")){S.delArm=false;render()}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.delArm){S.delArm=false;render()}});
 app.addEventListener("keydown",e=>{if(e.key!=="Enter")return;if(e.target.id==="nq"){e.preventDefault();generate()}else if(e.target.id==="aiq"){e.preventDefault();aiEdit()}});
 
 /* ---------- données ---------- */
