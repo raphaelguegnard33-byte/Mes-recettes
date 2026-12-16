@@ -284,6 +284,19 @@ main{padding:8px 0 120px}
 .fiche .sub{font-size:16px;font-weight:700;margin:24px 0 12px}
 .fiche .steps li{padding:16px 0;font-size:15px;line-height:1.6}
 .fiche .actions{margin:32px 0 0;padding-top:24px;border-top:1px solid var(--line)}
+.acts{display:flex;gap:8px;margin:16px 0 8px}
+.acts button{white-space:nowrap;display:inline-flex;gap:8px;align-items:center;justify-content:center}
+.acts .pri{flex:1}
+.acts .danger{width:48px;padding:0}.acts .danger.armed{width:auto;padding:0 12px;background:var(--tomd);color:#fff;border-color:var(--tomd)}
+.planmsg{display:flex;gap:6px;align-items:center;margin:4px 0;font-size:14px;font-weight:600;color:light-dark(#1E7B45,#5BD08A)}
+.plan{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:8px 0}
+.plan .hint{margin:0 0 12px}
+.pg{display:grid;grid-template-columns:44px repeat(3,minmax(0,1fr));gap:6px;align-items:center}
+.pg>b{font-size:12px;color:var(--soft);text-align:center;font-weight:600}
+.pj{font-size:13px;font-weight:600}
+.pg button{min-height:44px;padding:0 4px;background:var(--chip);border:1px solid transparent;color:var(--soft);display:grid;place-items:center;border-radius:8px}
+.pg button small{font-size:11px;line-height:1.2;color:var(--soft);font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pg button[aria-pressed=true]{background:light-dark(#FFF1EC,#2A1D19);border-color:var(--tom);color:var(--tomd)}
 </style>
 </head>
 <body>
@@ -353,7 +366,11 @@ const ICO={
  user:'<circle cx="12" cy="8" r="4.5"/><path d="M4 21a8 8 0 0 1 16 0"/>',
  back:'<path d="m15 18-6-6 6-6"/>',
  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
- plus:'<path d="M12 5v14M5 12h14"/>'
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+ edit:'<path d="M21.17 6.81a1 1 0 0 0-3.99-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
+ trash:'<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+ check:'<path d="M20 6 9 17l-5-5"/>'
 };
 function icoOf(r){const n=r.nom.toLowerCase();
  if(r.categorie==="Dessert")return"cake";if(r.categorie==="Petit-déjeuner")return"coffee";if(r.categorie==="Snack")return"apple";
@@ -378,6 +395,18 @@ function renderList(){
   ${!S.loaded?`<div class="empty">Chargement de tes recettes…</div>`:!S.list.length?`<div class="empty">Aucune recette pour l'instant. Écris un plat que tu aimes au-dessus et Claude rédige la recette.</div>`:!rs.length?`<div class="empty">Aucune recette ne correspond.</div>`:
   `<div class="lst">${rs.map(r=>`<button class="rc" data-id="${esc(r.id)}"><span class="ico">${LI(ICO[icoOf(r)],20)}</span><span class="tx"><b>${esc(r.nom)}</b><small>${r.prep+r.cuisson?`<span>${LI(ICO.clock,13)} ${dur(r.prep+r.cuisson)}</span>`:""}${r.nutrition.kcal?`<span>${LI(ICO.flame,13)} ${r.nutrition.kcal} kcal</span>`:""}</small></span></button>`).join("")}</div>`}`;
 }
+const RCOURT={pdj:"Petit-déj",dej:"Déjeuner",din:"Dîner"};
+function planInfo(r){
+  const ks=Object.entries(S.menu.slots||{}).filter(([k,v])=>v&&v.id===r.id).map(([k])=>k).sort();
+  if(S.planMsg)return `<p class="planmsg">${LI(ICO.check,16)} ${esc(S.planMsg)}</p>`;
+  return ks.length?`<p class="hint">Au menu : ${ks.map(k=>{const [d,m]=k.split("-");return JOURS[+d]+" "+RCOURT[m].toLowerCase()}).join(", ")}</p>`:"";
+}
+function planPanel(r){
+  return `<div class="plan"><p class="hint">Touche le repas où tu veux ce plat. Touche à nouveau pour l'enlever.</p>
+  <div class="pg"><span></span>${REPAS.map(([rk])=>`<b>${RCOURT[rk]}</b>`).join("")}
+  ${JOURS.map((j,i)=>`<span class="pj">${j.slice(0,3)}.</span>${REPAS.map(([rk,rl])=>{const k=i+"-"+rk,v=(S.menu.slots||{})[k],o=v&&get(v.id),me=o&&o.id===r.id;return `<button data-plan="${k}" aria-pressed="${!!me}" aria-label="${j} ${rl}${o?", actuellement : "+esc(o.nom):""}" title="${o?esc(o.nom):"Libre"}">${me?LI(ICO.check,16):o?`<small>${esc(o.nom)}</small>`:LI(ICO.plus,16)}</button>`}).join("")}`).join("")}
+  </div><button class="ghost" data-a="plan" style="margin-top:12px">Fermer</button></div>`;
+}
 function renderDetail(){
   const r=get(S.id),p=S.por||r.portions,k=p/r.portions,seg=S.seg||"ing";
   const ph=pic(r);
@@ -388,13 +417,15 @@ function renderDetail(){
     <h2>${esc(r.nom)}</h2>
     <div class="pills">${r.prep+r.cuisson?`<span title="Préparation ${r.prep} min, cuisson ${r.cuisson} min">${LI(ICO.clock,16)}${dur(r.prep+r.cuisson)}</span>`:""}${r.nutrition.kcal?`<span>${LI(ICO.flame,16)}${r.nutrition.kcal} kcal</span>`:""}<span class="por"><button data-a="pm" aria-label="Moins de personnes">−</button>${LI(ICO.user,16)}<b>${p}</b><button data-a="pp" aria-label="Plus de personnes">+</button></span></div>
     ${r.prep||r.cuisson?`<p class="hint">${r.prep?`Préparation ${r.prep} min`:""}${r.prep&&r.cuisson?" · ":""}${r.cuisson?`Cuisson ${r.cuisson} min`:""}</p>`:""}
+    <div class="acts"><button class="pri" data-a="plan" aria-expanded="${!!S.planOpen}">${LI(ICO.cal,18)} Ajouter au menu</button><button class="ghost" data-a="edit">${LI(ICO.edit,18)} Modifier</button><button class="danger${S.delArm?" armed":""}" data-a="del" aria-label="Supprimer la recette">${S.delArm?"Confirmer la suppression":LI(ICO.trash,18)}</button></div>
+    ${planInfo(r)}
+    ${S.planOpen?planPanel(r):""}
     <div class="seg" role="tablist"><button role="tab" data-seg="ing" aria-selected="${seg==="ing"}">Ingrédients</button><button role="tab" data-seg="etp" aria-selected="${seg==="etp"}">Étapes <small>${r.etapes.length}</small></button></div>
     ${seg==="ing"?`<ul class="ing">${r.ingredients.map(i=>`<li><b>${esc(fq(i.qte*k))} ${esc(i.unite==="pièce"?"":i.unite)}</b><span>${esc(i.nom)}</span></li>`).join("")}</ul>
     <h3 class="sub">Par personne</h3>
     <div class="nut">${NUT.map(([kk,l])=>`<div><b>${r.nutrition[kk]||"–"}</b><span>${esc(l.replace(" (g)",""))}${kk!=="kcal"?" (g)":""}</span></div>`).join("")}</div>
     <p class="hint">Valeurs estimées.</p>`:`<ol class="steps">${r.etapes.map(s=>`<li><span>${esc(s)}</span></li>`).join("")}</ol>`}
     ${r.notes?`<h3 class="sub">Notes</h3><p style="margin:0;white-space:pre-wrap">${esc(r.notes)}</p>`:""}
-    <div class="actions"><button class="ghost" data-a="edit">Modifier</button><button class="danger" data-a="del">${S.delArm?"Confirmer la suppression":"Supprimer"}</button></div>
   </div></div>`;
 }
 function renderEdit(){
@@ -631,7 +662,10 @@ app.addEventListener("click",async e=>{
   if(a==="uncheck"){S.crs.coches={};S.crs.extra.forEach(x=>x.done=false);saveCrs();render();return}
   if(a==="copy"){const t=listText();navigator.clipboard.writeText(t).then(()=>{S.copied=true;render();setTimeout(()=>{S.copied=false;if(S.tab==="courses")render()},2000)}).catch(()=>{st.textContent="Copie impossible"});return}}
   if(b.dataset.seg){S.seg=b.dataset.seg;render();return}
-  if(b.dataset.id){S.id=b.dataset.id;S.view="detail";S.por=null;S.delArm=false;S.seg="ing";render();scrollTo(0,0);return}
+  if(b.dataset.plan){const k=b.dataset.plan,r=get(S.id);if(!r)return;S.menu.slots=S.menu.slots||{};const v=S.menu.slots[k],[d,m]=k.split("-"),lab=JOURS[+d]+" "+RCOURT[m].toLowerCase();
+    if(v&&v.id===r.id){delete S.menu.slots[k];S.planMsg="Retiré du menu : "+lab}else{S.menu.slots[k]={id:r.id,p:Math.max(1,num(v&&v.p)||S.menu.pers||1)};S.planMsg="Ajouté au menu : "+lab}
+    saveMenu();render();clearTimeout(S.pmT);S.pmT=setTimeout(()=>{S.planMsg="";if(S.view==="detail"&&S.tab==="recettes")render()},2500);return}
+  if(b.dataset.id){S.id=b.dataset.id;S.view="detail";S.por=null;S.delArm=false;S.seg="ing";S.planOpen=false;S.planMsg="";render();scrollTo(0,0);return}
   if(b.dataset.c!==undefined){S.cat=b.dataset.c;render();return}
   if(b.id==="gen")return generate();
   if(b.id==="man"){S.draft=blank();S.draft.nom=(document.getElementById("nq").value||"").trim();S.showAdd=false;S.view="edit";return render()}
@@ -640,6 +674,7 @@ app.addEventListener("click",async e=>{
   if(b.classList.contains("rm")){b.closest(".irow").remove();return}
   const a=b.dataset.a,r=get(S.id);
   if(a==="list"){S.view="list";S.delArm=false;render()}
+  else if(a==="plan"){S.planOpen=!S.planOpen;S.delArm=false;render()}
   else if(a==="cancel"){S.draft=null;S.aerr="";S.view=S.id&&get(S.id)?"detail":"list";render()}
   else if(a==="edit"&&r){S.draft=JSON.parse(JSON.stringify(r));S.view="edit";render();scrollTo(0,0)}
   else if(a==="pm"&&r){S.por=Math.max(1,(S.por||r.portions)-1);render()}
