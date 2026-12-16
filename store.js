@@ -8,10 +8,18 @@
   const emitCol=p=>{const m=colData(p);(L.col[p]||[]).forEach(cb=>cb({docs:Object.keys(m).map(id=>snapDoc(id,m[id])),metadata:{fromCache:false}}))};
   const emitDoc=p=>{(L.doc[p]||[]).forEach(cb=>cb(snapDoc(p.split("/").pop(),read("doc:"+p))))};
   window.__store={emitCol,emitDoc,colData,read,write};
+  /* Envoie le menu au widget iPhone (via ntfy.sh, sujet propre à cette appli). */
+  const WIDGET="https://ntfy.sh/mesrecettes-menu-4683e8787746861d";let wT=null;
+  const pushWidget=()=>{clearTimeout(wT);wT=setTimeout(()=>{try{
+    const m=read("doc:planning/menu")||{},rec=colData("recettes"),r={};
+    Object.entries(m.slots||{}).forEach(([k,v])=>{const x=v&&rec[v.id];if(x&&x.nom)r[k]=x.nom});
+    fetch(WIDGET,{method:"POST",body:JSON.stringify({v:1,t:Date.now(),r})}).catch(()=>{});
+  }catch(e){}},1500)};
   const ready=(async()=>{
     if(!read("seeded")){
       try{const r=await fetch("recettes.json");const j=await r.json();write("col:recettes",j);write("seeded",1)}catch(e){console.warn(e)}
     }
+    if(read("doc:planning/menu"))pushWidget();
   })();
   const db={
     collection:p=>({
@@ -23,7 +31,7 @@
     }),
     doc:p=>({
       onSnapshot:(cb,err)=>{(L.doc[p]=L.doc[p]||[]).push(cb);ready.then(()=>cb(snapDoc(p.split("/").pop(),read("doc:"+p))));return()=>{L.doc[p]=L.doc[p].filter(x=>x!==cb)}},
-      set:async d=>{write("doc:"+p,JSON.parse(JSON.stringify(d)));emitDoc(p)}
+      set:async d=>{write("doc:"+p,JSON.parse(JSON.stringify(d)));emitDoc(p);if(p==="planning/menu")pushWidget()}
     })
   };
   window.claude={use:async n=>{if(n==="db")return db;throw new Error("indisponible")}};
