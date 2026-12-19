@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+// Serveur MCP minimal (stdio) qui génère des images avec l'API Gemini de Google.
+// Outil exposé : generer_image { description, fichier }
+// Clé : variable GEMINI_API_KEY (dans une session cloud Claude Code, le proxy
+// la remplace par la clé enregistrée dans « Network secrets », en-tête x-goog-api-key).
+import { writeFile, mkdir } from "node:fs/promises";
+import path from "node:path";
+import readline from "node:readline";
+
+const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const MODELE = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+const CLE = process.env.GEMINI_API_KEY || "proxy-injected";
+
+const OUTIL = {
+  name: "generer_image",
+  description:
+    "Génère une image avec Gemini et l'enregistre dans le projet. " +
+    "Donner une description détaillée et un chemin de fichier relatif au projet (ex. photos/tiramisu.jpg).",
+  inputSchema: {
+    type: "object",
+    properties: {
+      description: { type: "string", description: "Ce que l'image doit montrer." },
+      fichier: { type: "string", description: "Chemin relatif au projet où enregistrer l'image." },
+    },
+    required: ["description", "fichier"],
+  },
+};
+
+async function genererImage({ description, fichier }) {
+  const cible = path.resolve(RACINE, fichier);
+  if (!cible.startsWith(RACINE + path.sep)) throw new Error("Le fichier doit rester dans le projet.");
+  const rep = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${MODELE}:generateContent`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": CLE },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: description }] }],
+        generationConfig: { responseModalities: ["IMAGE"] },
+      }),
+    },
+  );
+  const donnees = await rep.json();
+  if (!rep.ok) throw new Error(`Gemini a répondu ${rep.status} : ${donnees?.error?.message ?? JSON.stringify(donnees)}`);
+  const parts = donnees.candidates?.[0]?.content?.parts ?? [];
+  const img = parts.find((p) => p.inlineData?.data);
+  if (!img) throw new Error("Gemini n'a renvoyé aucune image : " + JSON.stringify(donnees).slice(0, 500));
+  await mkdir(path.dirname(cible), { recursive: true });
+  await writeFile(cible, Buffer.from(img.inlineData.data, "base64"));
+  return `Image enregistrée : ${path.relative(RACINE, cible)} (${img.inlineData.mimeType})`;
+}
+
+function envoyer(msg) {
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...msg }) + "\n");
+}
+
+readline.createInterface({ input: process.stdin }).on("line", async (ligne) => {
+  let req;
+  try { req = JSON.parse(ligne); } catch { return; }
+  const { id, method, params } = req;
+  if (id === undefined) return; // notifications
+  try {
+    if (method === "initialize") {
+      envoyer({ id, result: {
+        protocolVersion: params?.protocolVersion ?? "2025-06-18",
+        capabilities: { tools: {} },
+        serverInfo: { name: "gemini-images", version: "1.0.0" },
+      } });
+    } else if (method === "tools/list") {
+      envoyer({ id, result: { tools: [OUTIL] } });
+    } else if (method === "tools/call" && params?.name === OUTIL.name) {
+      try {
+        const texte = await genererImage(params.arguments ?? {});
+        envoyer({ id, result: { content: [{ type: "text", text: texte }] } });
+      } catch (e) {
+        envoyer({ id, result: { isError: true, content: [{ type: "text", text: String(e.message ?? e) }] } });
+      }
+    } else if (method === "ping") {
+      envoyer({ id, result: {} });
+    } else {
+      envoyer({ id, error: { code: -32601, message: `Méthode inconnue : ${method}` } });
+    }
+  } catch (e) {
+    envoyer({ id, error: { code: -32603, message: String(e.message ?? e) } });
+  }
+});
