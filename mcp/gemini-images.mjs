@@ -7,7 +7,8 @@ import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
 
-const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+// Les images sont enregistrées dans le dossier du projet ouvert dans Claude Code.
+const RACINE = path.resolve(process.env.GEMINI_IMAGES_DIR || process.cwd());
 const MODELE = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
 const CLE = process.env.GEMINI_API_KEY || "proxy-injected";
 
